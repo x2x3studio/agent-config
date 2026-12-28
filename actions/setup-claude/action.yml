@@ -51,7 +51,7 @@ inputs:
     required: false
     default: "false"
   js-runtime:
-    description: Optional path to a node or bun binary (auto-detects node, then bun)
+    description: Optional path or command name for a node or bun binary (auto-detects node, then bun)
     required: false
     default: ""
 
@@ -83,6 +83,9 @@ outputs:
   settings_json:
     description: Compact JSON string of sanitized claudeSettings (without env)
     value: ${{ steps.resolve.outputs.settings_json }}
+  env_settings_json:
+    description: 'Compact JSON string containing only {"env": ...} for batch claude-code-action runs'
+    value: ${{ steps.resolve.outputs.env_settings_json }}
   action_settings_json:
     description: Compact JSON string merging sanitized claudeSettings and env for claude-code-action
     value: ${{ steps.resolve.outputs.action_settings_json }}
@@ -113,8 +116,15 @@ runs:
         SETUP_CLAUDE_JS_RUNTIME: ${{ inputs.js-runtime }}
       run: |
         set -euo pipefail
-        if [ -n "${SETUP_CLAUDE_JS_RUNTIME}" ] && [ -x "${SETUP_CLAUDE_JS_RUNTIME}" ]; then
-          RUNTIME="${SETUP_CLAUDE_JS_RUNTIME}"
+        if [ -n "${SETUP_CLAUDE_JS_RUNTIME}" ]; then
+          if [ -f "${SETUP_CLAUDE_JS_RUNTIME}" ] && [ -x "${SETUP_CLAUDE_JS_RUNTIME}" ]; then
+            RUNTIME="${SETUP_CLAUDE_JS_RUNTIME}"
+          elif command -v "${SETUP_CLAUDE_JS_RUNTIME}" >/dev/null 2>&1; then
+            RUNTIME="$(command -v "${SETUP_CLAUDE_JS_RUNTIME}")"
+          else
+            echo "::error::Specified js-runtime is not executable: ${SETUP_CLAUDE_JS_RUNTIME}" >&2
+            exit 1
+          fi
         elif command -v node >/dev/null 2>&1; then
           RUNTIME="$(command -v node)"
         elif command -v bun >/dev/null 2>&1; then
@@ -134,4 +144,5 @@ runs:
         SETUP_CLAUDE_CLI_VERSION: ${{ steps.resolve.outputs.cli_version }}
         SETUP_CLAUDE_INSTALL_DIR: ${{ inputs.install-dir }}
         SETUP_CLAUDE_FAIL_ON_INSTALL_ERROR: ${{ inputs.fail-on-install-error }}
+        SETUP_CLAUDE_JS_RUNTIME: ${{ inputs.js-runtime }}
       run: bash "${ACTION_PATH}/install-claude.sh"

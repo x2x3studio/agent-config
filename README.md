@@ -23,13 +23,14 @@ Pin `actions/setup-claude` to a full commit SHA to fetch `/v1/${{ github.reposit
       --effort "${{ steps.claude.outputs.effort }}" \
       --settings "${{ steps.claude.outputs.settings_file }}" \
       --permission-mode dontAsk \
-      --no-session-persistence
+      --no-session-persistence \
+      < prompt.txt
 ```
 
 ### Security Boundary
 
-- **Managed remotely via `agent-config`**: `versions.claudeCode`, `model`, `effort`, `thinking`, allowlisted non-secret `env`, and sanitized `claudeSettings`.
-- **Owned locally by each repository workflow**: `--permission-mode`, `--tools` / `--allowedTools` / `--disallowedTools`, `ANTHROPIC_BASE_URL`, and all secrets/tokens. `actions/setup-claude` never applies remote `mode` or security-sensitive settings keys (`env`, `permissions`, `hooks`, `apiKeyHelper`, `sandbox`, `mcpServers`, `enabledPlugins`, etc.).
+- **Managed remotely via `agent-config`**: `versions.claudeCode`, `model`, `effort`, `thinking`, explicitly allowlisted non-secret `env`, and explicitly allowlisted non-executing `claudeSettings`.
+- **Owned locally by each repository workflow**: `--permission-mode`, `--tools` / `--allowedTools` / `--disallowedTools`, `ANTHROPIC_BASE_URL`, and all secrets/tokens. Both `scripts/validate.mjs` and `actions/setup-claude` enforce closed allowlists for `env` and `claudeSettings` and never apply remote `mode`, provider-redirect env vars, or command-executing settings keys.
 
 ## HTTP Endpoints
 

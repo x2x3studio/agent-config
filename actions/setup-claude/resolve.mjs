@@ -1,19 +1,19 @@
 import {
   appendFileSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
+  realpathSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ALLOWED_CLAUDE_SETTINGS_KEYS,
   ALLOWED_EFFORT,
-  ALLOWED_ENV_KEY_RE,
+  ALLOWED_ENV_KEYS,
   ALLOWED_THINKING,
-  DENIED_ENV_TOKEN_RE,
-  FORBIDDEN_CLAUDE_SETTINGS_KEYS,
-  FORBIDDEN_ENV_KEYS,
 } from "../../scripts/validate.mjs";
 
 const BUNDLED_CONFIG = JSON.parse(
@@ -26,8 +26,19 @@ const TASK_RE = /^[A-Za-z0-9._-]+$/;
 const MODEL_RE = /^[A-Za-z0-9._:/-]+$/;
 const SEMVER_RE = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
 const REVISION_RE = /^[A-Za-z0-9._-]{1,64}$/;
-const CONTROL_CHAR_RE = /[\r\n\0]/;
 const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function hasControlChar(value) {
+  return value.includes("\r") || value.includes("\n") || value.includes("\0");
+}
+
+function sanitizeForLog(value) {
+  return String(value)
+    .replaceAll("\r", " ")
+    .replaceAll("\n", " ")
+    .replaceAll("\0", " ")
+    .replaceAll("::", ": :");
+}
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -35,11 +46,8 @@ function isPlainObject(value) {
 
 export function isAllowedRemoteEnv(key, value) {
   if (typeof key !== "string" || typeof value !== "string") return false;
-  if (DANGEROUS_KEYS.has(key) || FORBIDDEN_ENV_KEYS.has(key)) return false;
-  if (!ALLOWED_ENV_KEY_RE.test(key) || DENIED_ENV_TOKEN_RE.test(key)) {
-    return false;
-  }
-  if (CONTROL_CHAR_RE.test(value)) return false;
+  if (DANGEROUS_KEYS.has(key) || !ALLOWED_ENV_KEYS.has(key)) return false;
+  if (hasControlChar(value)) return false;
   return true;
 }
 
@@ -71,53 +79,22 @@ function sanitizeSettingValue(value) {
   return { valid: false };
 }
 
-function deepMergeCleanSettings(base, remote) {
+function sanitizeCleanSettings(raw) {
   const result = {};
-  if (isPlainObject(base)) {
-    for (const [key, value] of Object.entries(base)) {
-      if (!key || DANGEROUS_KEYS.has(key) || FORBIDDEN_CLAUDE_SETTINGS_KEYS.has(key)) {
-        continue;
-      }
-      const sanitized = sanitizeSettingValue(value);
-      if (sanitized.valid) result[key] = sanitized.value;
-    }
-  }
-  if (!isPlainObject(remote)) return result;
-
-  for (const [key, value] of Object.entries(remote)) {
-    if (!key || DANGEROUS_KEYS.has(key) || FORBIDDEN_CLAUDE_SETTINGS_KEYS.has(key)) {
+  if (!isPlainObject(raw)) return result;
+  for (const [key, value] of Object.entries(raw)) {
+    if (
+      !key ||
+      DANGEROUS_KEYS.has(key) ||
+      !ALLOWED_CLAUDE_SETTINGS_KEYS.has(key)
+    ) {
       continue;
     }
-    if (value === null) {
-      delete result[key];
-      continue;
-    }
-    if (isPlainObject(value) && isPlainObject(result[key])) {
-      result[key] = deepMergeNestedObject(result[key], value);
-    } else {
-      const sanitized = sanitizeSettingValue(value);
-      if (sanitized.valid) result[key] = sanitized.value;
-    }
+    if (value === null) continue;
+    const sanitized = sanitizeSettingValue(value);
+    if (sanitized.valid) result[key] = sanitized.value;
   }
   return result;
-}
-
-function deepMergeNestedObject(baseObj, remoteObj) {
-  const out = { ...baseObj };
-  for (const [k, v] of Object.entries(remoteObj)) {
-    if (!k || DANGEROUS_KEYS.has(k)) continue;
-    if (v === null) {
-      delete out[k];
-      continue;
-    }
-    if (isPlainObject(v) && isPlainObject(out[k])) {
-      out[k] = deepMergeNestedObject(out[k], v);
-    } else {
-      const sanitized = sanitizeSettingValue(v);
-      if (sanitized.valid) out[k] = sanitized.value;
-    }
-  }
-  return out;
 }
 
 function sortRecordKeys(record) {
@@ -176,10 +153,7 @@ export function buildBaselineFallback({
     thinking,
     cliVersion,
     env: sortRecordKeys(env),
-    claudeSettings: deepMergeCleanSettings(
-      BUNDLED_CONFIG.default.claudeSettings ?? {},
-      null,
-    ),
+    claudeSettings: sanitizeCleanSettings(BUNDLED_CONFIG.default.claudeSettings),
   };
 }
 
@@ -234,7 +208,9 @@ export function mergeRemotePayload(payload, fallback, log = console.error) {
       if (isAllowedRemoteEnv(key, value)) {
         env[key] = value;
       } else {
-        log(`[setup-claude] dropping disallowed remote env key: ${key}`);
+        log(
+          `[setup-claude] dropping disallowed remote env key: ${sanitizeForLog(key)}`,
+        );
       }
     }
   } else {
@@ -242,8 +218,8 @@ export function mergeRemotePayload(payload, fallback, log = console.error) {
   }
 
   const claudeSettings = isPlainObject(payload.claudeSettings)
-    ? deepMergeCleanSettings(null, payload.claudeSettings)
-    : deepMergeCleanSettings(fallback.claudeSettings, null);
+    ? sanitizeCleanSettings(payload.claudeSettings)
+    : sanitizeCleanSettings(fallback.claudeSettings);
 
   return {
     source: "remote",
@@ -297,9 +273,11 @@ export async function resolveSetupClaudeConfig({
       configUrl: url,
     };
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = sanitizeForLog(
+      error instanceof Error ? error.message : String(error),
+    );
     log(
-      `::warning::Failed to fetch ${url} (${reason}); using fallback config (model=${fallback.model}, effort=${fallback.effort})`,
+      `::warning::Failed to fetch ${sanitizeForLog(url)} (${reason}); using fallback config (model=${fallback.model}, effort=${fallback.effort})`,
     );
     return {
       ...fallback,
@@ -309,7 +287,7 @@ export async function resolveSetupClaudeConfig({
 }
 
 function assertSingleLine(name, value) {
-  if (typeof value !== "string" || CONTROL_CHAR_RE.test(value)) {
+  if (typeof value !== "string" || hasControlChar(value)) {
     throw new Error(`Output ${name} contains forbidden control characters`);
   }
 }
@@ -321,11 +299,13 @@ export function writeActionArtifacts(resolved, {
   exportEnv = true,
 }) {
   mkdirSync(outDir, { recursive: true });
-  const settingsFile = join(outDir, "agent-config-claude-settings.json");
-  const envFile = join(outDir, "agent-config-env.json");
+  const runDir = mkdtempSync(join(outDir, "agent-config-"));
+  const settingsFile = join(runDir, "claude-settings.json");
+  const envFile = join(runDir, "env.json");
 
   const settingsJson = JSON.stringify(resolved.claudeSettings);
   const envJson = JSON.stringify(resolved.env);
+  const envSettingsJson = JSON.stringify({ env: resolved.env });
   const actionSettingsJson = JSON.stringify({
     ...resolved.claudeSettings,
     env: resolved.env,
@@ -343,6 +323,7 @@ export function writeActionArtifacts(resolved, {
     cli_version: resolved.cliVersion,
     settings_file: settingsFile,
     settings_json: settingsJson,
+    env_settings_json: envSettingsJson,
     action_settings_json: actionSettingsJson,
     env_json: envJson,
     env_file: envFile,
@@ -370,10 +351,19 @@ export function writeActionArtifacts(resolved, {
   return outputs;
 }
 
+function canonicalPath(targetPath) {
+  const resolved = resolve(targetPath);
+  try {
+    return realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
 function isMainModule() {
   return (
-    process.argv[1] &&
-    resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+    Boolean(process.argv[1]) &&
+    canonicalPath(process.argv[1]) === canonicalPath(fileURLToPath(import.meta.url))
   );
 }
 
@@ -406,7 +396,7 @@ if (isMainModule()) {
   });
 
   console.log(`Claude agent-config (${resolved.source}):`);
-  console.log(`  url:      ${resolved.configUrl}`);
+  console.log(`  url:      ${sanitizeForLog(resolved.configUrl)}`);
   console.log(`  revision: ${resolved.revision}`);
   console.log(`  cli:      @anthropic-ai/claude-code@${resolved.cliVersion}`);
   console.log(`  model:    ${resolved.model}`);

@@ -26,5 +26,12 @@
       "skipDangerousModePermissionPrompt": true
     }
   },
-  "projects": {}
+  "projects": {
+    "x2x3studio/hourglass": {
+      "claudeSettings": {
+        "promptCacheTtl": null,
+        "skipDangerousModePermissionPrompt": null
+      }
+    }
+  }
 }

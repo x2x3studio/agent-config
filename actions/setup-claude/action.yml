@@ -38,10 +38,6 @@ inputs:
     description: Optional fallback effort level if remote config is unreachable
     required: false
     default: ""
-  fallback-thinking:
-    description: Optional fallback thinking mode if remote config is unreachable
-    required: false
-    default: ""
   fallback-cli-version:
     description: Optional fallback Claude Code CLI semver if remote config is unreachable
     required: false
@@ -68,9 +64,6 @@ outputs:
   effort:
     description: Validated Claude CLI effort level
     value: ${{ steps.resolve.outputs.effort }}
-  thinking:
-    description: Validated Claude CLI thinking mode
-    value: ${{ steps.resolve.outputs.thinking }}
   cli_version:
     description: Validated @anthropic-ai/claude-code version
     value: ${{ steps.resolve.outputs.cli_version }}
@@ -83,9 +76,6 @@ outputs:
   settings_json:
     description: Compact JSON string of sanitized claudeSettings (without env)
     value: ${{ steps.resolve.outputs.settings_json }}
-  env_settings_json:
-    description: 'Compact JSON string containing only {"env": ...} for batch claude-code-action runs'
-    value: ${{ steps.resolve.outputs.env_settings_json }}
   action_settings_json:
     description: Compact JSON string merging sanitized claudeSettings and env for claude-code-action
     value: ${{ steps.resolve.outputs.action_settings_json }}
@@ -111,7 +101,6 @@ runs:
         SETUP_CLAUDE_TIMEOUT_MS: ${{ inputs.timeout-ms }}
         SETUP_CLAUDE_FALLBACK_MODEL: ${{ inputs.fallback-model }}
         SETUP_CLAUDE_FALLBACK_EFFORT: ${{ inputs.fallback-effort }}
-        SETUP_CLAUDE_FALLBACK_THINKING: ${{ inputs.fallback-thinking }}
         SETUP_CLAUDE_FALLBACK_CLI_VERSION: ${{ inputs.fallback-cli-version }}
         SETUP_CLAUDE_JS_RUNTIME: ${{ inputs.js-runtime }}
       run: |

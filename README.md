@@ -2,7 +2,7 @@
 
 Centralized, public read-only configuration source, Cloudflare Worker (`https://agent-config.x2x3.com`), and shared GitHub Actions Composite Action for running Claude Code CLI in CI workflows.
 
-> This repository stores only non-sensitive configuration (model ID, thinking mode, effort level, non-secret Claude runtime flags, safe Claude settings, and upstream tool versions). Never commit tokens or credentials. `scripts/validate.mjs` enforces strict schema rules, env allowlists, settings security denylists, and secret-pattern scanning on every PR and build.
+> This repository stores only non-sensitive configuration (`versions.claudeCode`, `model`, `effort`, allowlisted non-secret `env`, and allowlisted non-executing `claudeSettings`). Never commit tokens or credentials. `scripts/validate.mjs` enforces strict schema rules, closed env/settings allowlists, and secret-pattern scanning on every PR and build.
 
 ## GitHub Actions Quick Start
 
@@ -29,27 +29,25 @@ Pin `actions/setup-claude` to a full commit SHA to fetch `/v1/${{ github.reposit
 
 ### Security Boundary
 
-- **Managed remotely via `agent-config`**: `versions.claudeCode`, `model`, `effort`, `thinking`, explicitly allowlisted non-secret `env`, and explicitly allowlisted non-executing `claudeSettings`.
-- **Owned locally by each repository workflow**: `--permission-mode`, `--tools` / `--allowedTools` / `--disallowedTools`, `ANTHROPIC_BASE_URL`, and all secrets/tokens. Both `scripts/validate.mjs` and `actions/setup-claude` enforce closed allowlists for `env` and `claudeSettings` and never apply remote `mode`, provider-redirect env vars, or command-executing settings keys.
+- **Managed remotely via `agent-config`**: `versions.claudeCode`, `model`, `effort`, explicitly allowlisted non-secret `env`, and explicitly allowlisted non-executing `claudeSettings`.
+- **Owned locally by each repository workflow**: `--permission-mode`, `--tools` / `--allowedTools` / `--disallowedTools`, `ANTHROPIC_BASE_URL`, and all secrets/tokens. Both `scripts/validate.mjs` and `actions/setup-claude` enforce closed allowlists for `env` and `claudeSettings` and never accept provider-redirect env vars or command-executing settings keys.
 
 ## HTTP Endpoints
 
 | Endpoint | Description |
 | --- | --- |
 | `GET /health` | Health check `{ ok: true, revision }` |
-| `GET /v1/default` | Resolved global defaults (`providerModel`, `versions`, `revision`, `matchedProject: null`) |
-| `GET /v1/versions` | Upstream version manifest (`@anthropic-ai/claude-code`, `@anthropic-ai/claude-agent-sdk`, `anthropics/claude-code-action`) |
+| `GET /v1/default` | Resolved global defaults (`model`, `effort`, `env`, `claudeSettings`, `versions`, `revision`, `matchedProject: null`) |
+| `GET /v1/versions` | Upstream `@anthropic-ai/claude-code` version plus `revision` |
 | `GET /v1/config` | Embedded `config.json` (with `$schema` stripped) plus `revision` |
 | `GET /v1/:owner/:repo` | Merged `default` + `projects["owner/repo"]` (alias: `/v1/projects/:owner/:repo`; unlisted repos fall back to `default` with `matchedProject: null`) |
 | `GET /v1/:owner/:repo/:task` | Merged `default` + `projects["owner/repo"]` + `tasks[task]` (aliases: `/v1/:owner/:repo/tasks/:task`, `/v1/projects/:owner/:repo/tasks/:task`; includes `matchedTask`) |
 
 All endpoints support `GET`, `HEAD`, and `OPTIONS`, normalize trailing slashes, return CORS headers (`Access-Control-Allow-Origin: *`), cache successful `200` responses with `Cache-Control: public, max-age=60`, and return `Cache-Control: no-store` on `404`/`405` responses. Legacy `.json` route suffixes return `404`.
 
-## Claude CLI Enum Reference
+## Claude CLI Effort Levels
 
-- `thinking`: `adaptive`, `enabled`, `disabled` (maps to `claude --thinking`)
-- `effort`: `low`, `medium`, `high`, `xhigh`, `max`, `ultracode` (maps to `claude --effort`)
-- `mode`: `default`, `acceptEdits`, `auto`, `plan`, `dontAsk`, `bypassPermissions` (maps to `claude --permission-mode`)
+- `effort`: `low`, `medium`, `high`, `xhigh`, `max`, `ultracode` (maps directly to `claude --effort`)
 
 ## Per-Repo & Per-Task Overrides
 
@@ -85,10 +83,10 @@ All repositories inherit `default`. Add entries under `projects` in `config.json
 Production deployment to `https://agent-config.x2x3.com` is handled automatically by Cloudflare Workers Builds watching `main`:
 
 - **Production branch**: `main`
-- **Build command**: `npm run build`
+- **Build command**: `npm run build && npm test`
 - **Deploy command**: `npm run deploy`
 
-`.github/workflows/ci.yml` runs validation and tests on PRs and pushes. `.github/workflows/version-sync.yml` runs daily at UTC 02:00 to sync upstream versions in `config.json` and push to `main`, triggering Cloudflare Workers Builds automatically.
+`.github/workflows/ci.yml` runs validation and tests on PRs and pushes. `.github/workflows/version-sync.yml` runs daily at UTC 02:00 to sync `@anthropic-ai/claude-code` in `config.json` and push to `main`, triggering Cloudflare Workers Builds automatically.
 
 ## Local Development
 

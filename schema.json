@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://agent-config.x2x3.com/schema.json",
-  "title": "x2x3studio Agent Configuration",
+  "title": "x2x3studio Claude CLI Agent Configuration",
   "type": "object",
   "required": ["versions", "default", "projects"],
   "additionalProperties": false,
@@ -12,31 +12,12 @@
     },
     "versions": {
       "type": "object",
-      "required": ["claudeCode", "claudeAgentSdk", "claudeCodeAction"],
+      "required": ["claudeCode"],
       "additionalProperties": false,
       "properties": {
         "claudeCode": {
           "type": "string",
           "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
-        },
-        "claudeAgentSdk": {
-          "type": "string",
-          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
-        },
-        "claudeCodeAction": {
-          "type": "object",
-          "required": ["tag", "sha"],
-          "additionalProperties": false,
-          "properties": {
-            "tag": {
-              "type": "string",
-              "pattern": "^v[0-9]+(\\.[0-9]+\\.[0-9]+)?(-[0-9A-Za-z.-]+)?$"
-            },
-            "sha": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{40}$"
-            }
-          }
         }
       }
     },
@@ -54,25 +35,13 @@
     }
   },
   "$defs": {
-    "provider": {
-      "type": "string",
-      "pattern": "^[A-Za-z0-9._-]+$"
-    },
     "model": {
       "type": "string",
       "pattern": "^[A-Za-z0-9._:/-]+$"
     },
-    "thinking": {
-      "type": "string",
-      "enum": ["adaptive", "enabled", "disabled"]
-    },
     "effort": {
       "type": "string",
       "enum": ["low", "medium", "high", "xhigh", "max", "ultracode"]
-    },
-    "mode": {
-      "type": "string",
-      "enum": ["default", "acceptEdits", "auto", "plan", "dontAsk", "bypassPermissions"]
     },
     "allowedEnvKey": {
       "type": "string",
@@ -208,23 +177,14 @@
     },
     "agentConfig": {
       "type": "object",
-      "required": ["provider", "model", "thinking", "effort", "mode", "env", "claudeSettings"],
+      "required": ["model", "effort", "env", "claudeSettings"],
       "additionalProperties": false,
       "properties": {
-        "provider": {
-          "$ref": "#/$defs/provider"
-        },
         "model": {
           "$ref": "#/$defs/model"
         },
-        "thinking": {
-          "$ref": "#/$defs/thinking"
-        },
         "effort": {
           "$ref": "#/$defs/effort"
-        },
-        "mode": {
-          "$ref": "#/$defs/mode"
         },
         "env": {
           "$ref": "#/$defs/defaultEnvMap"
@@ -238,20 +198,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "provider": {
-          "$ref": "#/$defs/provider"
-        },
         "model": {
           "$ref": "#/$defs/model"
         },
-        "thinking": {
-          "$ref": "#/$defs/thinking"
-        },
         "effort": {
           "$ref": "#/$defs/effort"
-        },
-        "mode": {
-          "$ref": "#/$defs/mode"
         },
         "env": {
           "$ref": "#/$defs/overrideEnvMap"
@@ -265,20 +216,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "provider": {
-          "$ref": "#/$defs/provider"
-        },
         "model": {
           "$ref": "#/$defs/model"
         },
-        "thinking": {
-          "$ref": "#/$defs/thinking"
-        },
         "effort": {
           "$ref": "#/$defs/effort"
-        },
-        "mode": {
-          "$ref": "#/$defs/mode"
         },
         "env": {
           "$ref": "#/$defs/overrideEnvMap"

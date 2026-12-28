@@ -65,22 +65,16 @@ function deepMergeSettings(base, override) {
 function mergeAgentLayer(base, override) {
   if (!override) {
     return {
-      provider: base.provider,
       model: base.model,
-      thinking: base.thinking,
       effort: base.effort,
-      mode: base.mode,
       env: mergeEnv(base.env, null),
       claudeSettings: deepMergeSettings(base.claudeSettings, null),
     };
   }
 
   return {
-    provider: override.provider ?? base.provider,
     model: override.model ?? base.model,
-    thinking: override.thinking ?? base.thinking,
     effort: override.effort ?? base.effort,
-    mode: override.mode ?? base.mode,
     env: mergeEnv(base.env, override.env),
     claudeSettings: deepMergeSettings(base.claudeSettings, override.claudeSettings),
   };
@@ -89,7 +83,6 @@ function mergeAgentLayer(base, override) {
 function finalizeResolved(resolved, config, revision, extra) {
   return {
     ...resolved,
-    providerModel: `${resolved.provider}/${resolved.model}`,
     versions: cloneJsonValue(config.versions),
     revision,
     ...extra,

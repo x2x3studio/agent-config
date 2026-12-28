@@ -20,9 +20,6 @@ import {
   writeActionArtifacts,
 } from "../actions/setup-claude/resolve.mjs";
 
-const RESOLVE_SCRIPT = fileURLToPath(
-  new URL("../actions/setup-claude/resolve.mjs", import.meta.url),
-);
 const INSTALL_SCRIPT = fileURLToPath(
   new URL("../actions/setup-claude/install-claude.sh", import.meta.url),
 );
@@ -65,10 +62,8 @@ describe("actions/setup-claude", () => {
       writeFileSync(
         fixturePath,
         JSON.stringify({
-          provider: "claude",
           model: "claude-sonnet-5-5",
           effort: "ultracode",
-          thinking: "enabled",
           mode: "bypassPermissions",
           revision: "a1b2c3d",
           versions: { claudeCode: "2.1.400" },
@@ -114,7 +109,6 @@ describe("actions/setup-claude", () => {
       assert.equal(resolved.revision, "a1b2c3d");
       assert.equal(resolved.model, "claude-sonnet-5-5");
       assert.equal(resolved.effort, "ultracode");
-      assert.equal(resolved.thinking, "enabled");
       assert.equal(resolved.cliVersion, "2.1.400");
       assert.deepEqual(resolved.env, {
         CLAUDE_CODE_AUTO_COMPACT_WINDOW: "800k",
@@ -150,13 +144,6 @@ describe("actions/setup-claude", () => {
         attribution: { commit: "", pr: "" },
       });
       assert.equal("env" in writtenSettings, false);
-
-      assert.deepEqual(JSON.parse(outputs1.env_settings_json), {
-        env: {
-          CLAUDE_CODE_AUTO_COMPACT_WINDOW: "800k",
-          CLAUDE_CODE_MAX_OUTPUT_TOKENS: "64000",
-        },
-      });
 
       const actionSettings = JSON.parse(outputs1.action_settings_json);
       assert.deepEqual(actionSettings, {
@@ -207,7 +194,6 @@ describe("actions/setup-claude", () => {
       assert.equal(unreachable.source, "fallback");
       assert.equal(unreachable.model, REPO_CONFIG.default.model);
       assert.equal(unreachable.effort, REPO_CONFIG.default.effort);
-      assert.equal(unreachable.thinking, REPO_CONFIG.default.thinking);
       assert.equal(unreachable.cliVersion, REPO_CONFIG.versions.claudeCode);
       assert.deepEqual(unreachable.env, REPO_CONFIG.default.env);
       assert.deepEqual(
@@ -221,7 +207,6 @@ describe("actions/setup-claude", () => {
         JSON.stringify({
           model: "claude-bad --dangerously-skip-permissions",
           effort: "max --dangerously-skip-permissions",
-          thinking: "xhigh",
           versions: { claudeCode: "2.1.358;id" },
         }),
       );
@@ -234,7 +219,6 @@ describe("actions/setup-claude", () => {
       assert.equal(sanitized.source, "remote");
       assert.equal(sanitized.model, "claude-opus-5-5");
       assert.equal(sanitized.effort, "high");
-      assert.equal(sanitized.thinking, "adaptive");
       assert.equal(sanitized.cliVersion, REPO_CONFIG.versions.claudeCode);
     });
   });
@@ -254,7 +238,6 @@ describe("actions/setup-claude", () => {
         JSON.stringify({
           model: "claude-fable-5-dd-noen-4-inimeg",
           effort: "xhigh",
-          thinking: "adaptive",
           revision: "deadbee",
           versions: { claudeCode: "2.1.358" },
           env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "900k" },
@@ -277,7 +260,6 @@ describe("actions/setup-claude", () => {
       assert.match(outText, /^source=remote$/m);
       assert.match(outText, /^model=claude-fable-5-dd-noen-4-inimeg$/m);
       assert.match(outText, /^effort=xhigh$/m);
-      assert.match(outText, /^thinking=adaptive$/m);
       assert.match(outText, /^cli_version=2\.1\.358$/m);
       assert.match(readFileSync(envFile, "utf8"), /^CLAUDE_CODE_AUTO_COMPACT_WINDOW=900k$/m);
     });
@@ -307,7 +289,6 @@ describe("actions/setup-claude", () => {
       );
       chmodSync(fakeNpm, 0o755);
 
-      // 1) Pre-existing partial directory + relative install-dir
       mkdirSync(join(workdir, ".rel-cli", "2.1.358"), { recursive: true });
       writeFileSync(join(workdir, ".rel-cli", "2.1.358", "stale.tmp"), "stale");
       const outFile = join(dir, "out1");
@@ -336,7 +317,6 @@ describe("actions/setup-claude", () => {
       assert.equal(existsSync(join(workdir, ".rel-cli", "2.1.358", "stale.tmp")), false);
       assert.ok(readFileSync(pathFile, "utf8").trim().startsWith("/"));
 
-      // 2) Unwritable install-dir fails cleanly without touching repo/node_modules
       const roParent = join(dir, "readonly");
       mkdirSync(roParent, { recursive: true });
       chmodSync(roParent, 0o555);

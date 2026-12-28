@@ -2,12 +2,6 @@ import { readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const ALLOWED_THINKING = new Set([
-  "adaptive",
-  "enabled",
-  "disabled",
-]);
-
 export const ALLOWED_EFFORT = new Set([
   "low",
   "medium",
@@ -15,15 +9,6 @@ export const ALLOWED_EFFORT = new Set([
   "xhigh",
   "max",
   "ultracode",
-]);
-
-export const ALLOWED_MODE = new Set([
-  "default",
-  "acceptEdits",
-  "auto",
-  "plan",
-  "dontAsk",
-  "bypassPermissions",
 ]);
 
 // Explicit closed allowlist of safe non-executing, non-provider Claude Code env vars.
@@ -98,23 +83,12 @@ const SECRET_PATTERNS = [
   { name: "ASIA", regex: /(^|[^A-Za-z0-9])ASIA/ },
 ];
 
-const PROVIDER_RE = /^[A-Za-z0-9._-]+$/;
 const MODEL_RE = /^[A-Za-z0-9._:/-]+$/;
 const SEMVER_RE = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
-const ACTION_TAG_RE = /^v[0-9]+(\.[0-9]+\.[0-9]+)?(-[0-9A-Za-z.-]+)?$/;
-const SHA_RE = /^[0-9a-f]{40}$/;
 const PROJECT_KEY_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const TASK_KEY_RE = /^[A-Za-z0-9._-]+$/;
 
-const AGENT_FIELDS = new Set([
-  "provider",
-  "model",
-  "thinking",
-  "effort",
-  "mode",
-  "env",
-  "claudeSettings",
-]);
+const AGENT_FIELDS = new Set(["model", "effort", "env", "claudeSettings"]);
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -221,29 +195,15 @@ function validateAgentLayer(layer, path, { required, allowTasks }, errors) {
   }
 
   if (
-    Object.hasOwn(layer, "provider") &&
-    (typeof layer.provider !== "string" || !PROVIDER_RE.test(layer.provider))
-  ) {
-    errors.push(`${path}.provider must match ${PROVIDER_RE}`);
-  }
-  if (
     Object.hasOwn(layer, "model") &&
     (typeof layer.model !== "string" || !MODEL_RE.test(layer.model))
   ) {
     errors.push(`${path}.model must match ${MODEL_RE}`);
   }
-  if (Object.hasOwn(layer, "thinking") && !ALLOWED_THINKING.has(layer.thinking)) {
-    errors.push(
-      `${path}.thinking must be one of: ${[...ALLOWED_THINKING].join(", ")}`,
-    );
-  }
   if (Object.hasOwn(layer, "effort") && !ALLOWED_EFFORT.has(layer.effort)) {
     errors.push(
       `${path}.effort must be one of: ${[...ALLOWED_EFFORT].join(", ")}`,
     );
-  }
-  if (Object.hasOwn(layer, "mode") && !ALLOWED_MODE.has(layer.mode)) {
-    errors.push(`${path}.mode must be one of: ${[...ALLOWED_MODE].join(", ")}`);
   }
   if (Object.hasOwn(layer, "env")) {
     validateEnvMap(layer.env, `${path}.env`, !required, errors);
@@ -310,13 +270,8 @@ export function validateConfig(config) {
   if (!isPlainObject(config.versions)) {
     errors.push("versions must be an object");
   } else {
-    const allowedVersionKeys = new Set([
-      "claudeCode",
-      "claudeAgentSdk",
-      "claudeCodeAction",
-    ]);
     for (const key of Object.keys(config.versions)) {
-      if (!allowedVersionKeys.has(key)) {
+      if (key !== "claudeCode") {
         errors.push(`versions.${key} is not an allowed property`);
       }
     }
@@ -325,30 +280,6 @@ export function validateConfig(config) {
       !SEMVER_RE.test(config.versions.claudeCode)
     ) {
       errors.push("versions.claudeCode must be a valid semver string");
-    }
-    if (
-      typeof config.versions.claudeAgentSdk !== "string" ||
-      !SEMVER_RE.test(config.versions.claudeAgentSdk)
-    ) {
-      errors.push("versions.claudeAgentSdk must be a valid semver string");
-    }
-    const action = config.versions.claudeCodeAction;
-    if (!isPlainObject(action)) {
-      errors.push("versions.claudeCodeAction must be an object");
-    } else {
-      for (const key of Object.keys(action)) {
-        if (key !== "tag" && key !== "sha") {
-          errors.push(`versions.claudeCodeAction.${key} is not allowed`);
-        }
-      }
-      if (typeof action.tag !== "string" || !ACTION_TAG_RE.test(action.tag)) {
-        errors.push("versions.claudeCodeAction.tag must be a valid v-tag");
-      }
-      if (typeof action.sha !== "string" || !SHA_RE.test(action.sha)) {
-        errors.push(
-          "versions.claudeCodeAction.sha must be a 40-char lowercase hex commit SHA",
-        );
-      }
     }
   }
 

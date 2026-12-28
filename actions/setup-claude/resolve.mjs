@@ -13,7 +13,6 @@ import {
   ALLOWED_CLAUDE_SETTINGS_KEYS,
   ALLOWED_EFFORT,
   ALLOWED_ENV_KEYS,
-  ALLOWED_THINKING,
 } from "../../scripts/validate.mjs";
 
 const BUNDLED_CONFIG = JSON.parse(
@@ -122,7 +121,6 @@ export function buildConfigUrl({ configUrl = "", repo = "", task = "" } = {}) {
 export function buildBaselineFallback({
   fallbackModel = "",
   fallbackEffort = "",
-  fallbackThinking = "",
   fallbackCliVersion = "",
 } = {}) {
   const model = MODEL_RE.test(fallbackModel.trim())
@@ -131,9 +129,6 @@ export function buildBaselineFallback({
   const effort = ALLOWED_EFFORT.has(fallbackEffort.trim())
     ? fallbackEffort.trim()
     : BUNDLED_CONFIG.default.effort;
-  const thinking = ALLOWED_THINKING.has(fallbackThinking.trim())
-    ? fallbackThinking.trim()
-    : BUNDLED_CONFIG.default.thinking;
   const cliVersion = SEMVER_RE.test(fallbackCliVersion.trim())
     ? fallbackCliVersion.trim()
     : BUNDLED_CONFIG.versions.claudeCode;
@@ -150,7 +145,6 @@ export function buildBaselineFallback({
     revision: "fallback",
     model,
     effort,
-    thinking,
     cliVersion,
     env: sortRecordKeys(env),
     claudeSettings: sanitizeCleanSettings(BUNDLED_CONFIG.default.claudeSettings),
@@ -174,16 +168,6 @@ export function mergeRemotePayload(payload, fallback, log = console.error) {
     effort = payload.effort.trim();
   } else if (payload.effort !== undefined) {
     log("[setup-claude] ignoring invalid remote effort; using fallback");
-  }
-
-  let thinking = fallback.thinking;
-  if (
-    typeof payload.thinking === "string" &&
-    ALLOWED_THINKING.has(payload.thinking.trim())
-  ) {
-    thinking = payload.thinking.trim();
-  } else if (payload.thinking !== undefined) {
-    log("[setup-claude] ignoring invalid remote thinking; using fallback");
   }
 
   let cliVersion = fallback.cliVersion;
@@ -226,7 +210,6 @@ export function mergeRemotePayload(payload, fallback, log = console.error) {
     revision,
     model,
     effort,
-    thinking,
     cliVersion,
     env: sortRecordKeys(env),
     claudeSettings,
@@ -240,7 +223,6 @@ export async function resolveSetupClaudeConfig({
   timeoutMs = 5_000,
   fallbackModel = "",
   fallbackEffort = "",
-  fallbackThinking = "",
   fallbackCliVersion = "",
   fetchImpl = globalThis.fetch,
   log = console.error,
@@ -248,7 +230,6 @@ export async function resolveSetupClaudeConfig({
   const fallback = buildBaselineFallback({
     fallbackModel,
     fallbackEffort,
-    fallbackThinking,
     fallbackCliVersion,
   });
   const url = buildConfigUrl({ configUrl, repo, task });
@@ -305,7 +286,6 @@ export function writeActionArtifacts(resolved, {
 
   const settingsJson = JSON.stringify(resolved.claudeSettings);
   const envJson = JSON.stringify(resolved.env);
-  const envSettingsJson = JSON.stringify({ env: resolved.env });
   const actionSettingsJson = JSON.stringify({
     ...resolved.claudeSettings,
     env: resolved.env,
@@ -319,11 +299,9 @@ export function writeActionArtifacts(resolved, {
     revision: resolved.revision,
     model: resolved.model,
     effort: resolved.effort,
-    thinking: resolved.thinking,
     cli_version: resolved.cliVersion,
     settings_file: settingsFile,
     settings_json: settingsJson,
-    env_settings_json: envSettingsJson,
     action_settings_json: actionSettingsJson,
     env_json: envJson,
     env_file: envFile,
@@ -384,7 +362,6 @@ if (isMainModule()) {
     timeoutMs,
     fallbackModel: process.env.SETUP_CLAUDE_FALLBACK_MODEL || "",
     fallbackEffort: process.env.SETUP_CLAUDE_FALLBACK_EFFORT || "",
-    fallbackThinking: process.env.SETUP_CLAUDE_FALLBACK_THINKING || "",
     fallbackCliVersion: process.env.SETUP_CLAUDE_FALLBACK_CLI_VERSION || "",
   });
 
@@ -401,7 +378,6 @@ if (isMainModule()) {
   console.log(`  cli:      @anthropic-ai/claude-code@${resolved.cliVersion}`);
   console.log(`  model:    ${resolved.model}`);
   console.log(`  effort:   ${resolved.effort}`);
-  console.log(`  thinking: ${resolved.thinking}`);
   console.log(`  env keys: ${Object.keys(resolved.env).join(", ")}`);
   console.log(`  settings: ${Object.keys(resolved.claudeSettings).join(", ")}`);
 }

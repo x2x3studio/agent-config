@@ -25,10 +25,8 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Check latest npm and GitHub versions
+      - name: Check latest @anthropic-ai/claude-code version
         id: sync
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run sync:versions
 
       - name: Validate and test updated config.json
@@ -41,15 +39,11 @@ jobs:
         if: steps.sync.outputs.changed == 'true'
         env:
           CLAUDE_CODE: ${{ steps.sync.outputs.claude_code }}
-          CLAUDE_AGENT_SDK: ${{ steps.sync.outputs.claude_agent_sdk }}
-          ACTION_TAG: ${{ steps.sync.outputs.claude_code_action_tag }}
-          ACTION_SHA: ${{ steps.sync.outputs.claude_code_action_sha }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add config.json
-          SHORT_SHA="${ACTION_SHA:0:7}"
-          git commit -m "chore(versions): sync claude-code ${CLAUDE_CODE}, sdk ${CLAUDE_AGENT_SDK}, action ${ACTION_TAG}@${SHORT_SHA}"
+          git commit -m "chore(versions): sync claude-code ${CLAUDE_CODE}"
           for attempt in 1 2 3; do
             if git push origin HEAD:main; then
               exit 0

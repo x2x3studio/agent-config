@@ -9,8 +9,6 @@ import {
   ALLOWED_CLAUDE_SETTINGS_KEYS,
   ALLOWED_EFFORT,
   ALLOWED_ENV_KEYS,
-  ALLOWED_MODE,
-  ALLOWED_THINKING,
   validateConfig,
 } from "../scripts/validate.mjs";
 import { createHandler } from "../worker/index.js";
@@ -41,9 +39,7 @@ describe("config.json validation", () => {
   });
 
   it("keeps schema.json definitions in sync with validate.mjs", () => {
-    assert.deepEqual(repoSchema.$defs.thinking.enum, [...ALLOWED_THINKING]);
     assert.deepEqual(repoSchema.$defs.effort.enum, [...ALLOWED_EFFORT]);
-    assert.deepEqual(repoSchema.$defs.mode.enum, [...ALLOWED_MODE]);
     assert.deepEqual(repoSchema.$defs.allowedEnvKey.enum, [...ALLOWED_ENV_KEYS]);
     assert.deepEqual(
       repoSchema.$defs.allowedClaudeSettingKey.enum,
@@ -51,68 +47,47 @@ describe("config.json validation", () => {
     );
   });
 
-  it("accepts all Claude Code CLI thinking, effort, and mode values", () => {
-    for (const thinking of ["adaptive", "enabled", "disabled"]) {
-      const cfg = clone(repoConfig);
-      cfg.default.thinking = thinking;
-      const result = validateConfig(cfg);
-      assert.equal(result.ok, true, `thinking=${thinking}: ${result.errors.join("; ")}`);
-    }
-
+  it("accepts all Claude Code CLI effort values", () => {
     for (const effort of ["low", "medium", "high", "xhigh", "max", "ultracode"]) {
       const cfg = clone(repoConfig);
       cfg.default.effort = effort;
       const result = validateConfig(cfg);
       assert.equal(result.ok, true, `effort=${effort}: ${result.errors.join("; ")}`);
     }
-
-    for (const mode of [
-      "default",
-      "acceptEdits",
-      "auto",
-      "plan",
-      "dontAsk",
-      "bypassPermissions",
-    ]) {
-      const cfg = clone(repoConfig);
-      cfg.default.mode = mode;
-      const result = validateConfig(cfg);
-      assert.equal(result.ok, true, `mode=${mode}: ${result.errors.join("; ")}`);
-    }
   });
 
-  it("rejects invalid effort and thinking values", () => {
+  it("rejects removed legacy fields (provider, thinking, mode, sdk/action versions)", () => {
     const bad = clone(repoConfig);
-    bad.default.effort = "ultra";
-    bad.default.thinking = "xhigh";
+    bad.default.provider = "claude";
+    bad.default.thinking = "adaptive";
+    bad.default.mode = "bypassPermissions";
+    bad.versions.claudeAgentSdk = "0.3.358";
+    bad.versions.claudeCodeAction = { tag: "v1", sha: "a".repeat(40) };
     const result = validateConfig(bad);
     assert.equal(result.ok, false);
-    assert.ok(result.errors.some((e) => e.includes("default.effort")));
+    assert.ok(result.errors.some((e) => e.includes("default.provider")));
     assert.ok(result.errors.some((e) => e.includes("default.thinking")));
-
-    const badLegacy = clone(repoConfig);
-    badLegacy.default.effort = "none";
-    badLegacy.default.thinking = "off";
-    const resLegacy = validateConfig(badLegacy);
-    assert.equal(resLegacy.ok, false);
-    assert.ok(resLegacy.errors.some((e) => e.includes("default.effort")));
-    assert.ok(resLegacy.errors.some((e) => e.includes("default.thinking")));
+    assert.ok(result.errors.some((e) => e.includes("default.mode")));
+    assert.ok(result.errors.some((e) => e.includes("versions.claudeAgentSdk")));
+    assert.ok(result.errors.some((e) => e.includes("versions.claudeCodeAction")));
   });
 
-  it("rejects invalid mode, provider, model, $schema, and malformed project keys", () => {
+  it("rejects invalid effort, model, $schema, and malformed project keys", () => {
     const bad = clone(repoConfig);
     bad.$schema = 123;
-    bad.default.provider = "claude/extra";
     bad.default.model = "claude-bad --dangerously-skip-permissions";
-    bad.default.mode = "yolo";
+    bad.default.effort = "ultra";
     bad.projects["not-a-repo-key"] = { effort: "high" };
     const result = validateConfig(bad);
     assert.equal(result.ok, false);
     assert.ok(result.errors.some((e) => e.includes("$schema")));
-    assert.ok(result.errors.some((e) => e.includes("default.provider")));
     assert.ok(result.errors.some((e) => e.includes("default.model")));
-    assert.ok(result.errors.some((e) => e.includes("default.mode")));
+    assert.ok(result.errors.some((e) => e.includes("default.effort")));
     assert.ok(result.errors.some((e) => e.includes("owner/repo")));
+
+    const badNone = clone(repoConfig);
+    badNone.default.effort = "none";
+    assert.equal(validateConfig(badNone).ok, false);
   });
 
   it("enforces closed env allowlist, control chars, and default non-nullability", () => {
@@ -346,17 +321,23 @@ describe("config resolution", () => {
     assert.equal(resolved.effort, "xhigh");
     assert.deepEqual(resolved.claudeSettings, { includeCoAuthoredBy: false });
     assert.deepEqual(resolved.env, repoConfig.default.env);
+    assert.equal("provider" in resolved, false);
+    assert.equal("providerModel" in resolved, false);
+    assert.equal("thinking" in resolved, false);
+    assert.equal("mode" in resolved, false);
   });
 
-  it("resolves default config with providerModel and matchedProject null", () => {
+  it("resolves default config cleanly without legacy provider/mode/thinking fields", () => {
     const resolved = resolveDefault(sampleConfig, "abc1234");
-    assert.equal(
-      resolved.providerModel,
-      "claude/claude-fable-5-dd-noen-4-inimeg",
-    );
+    assert.equal(resolved.model, "claude-fable-5-dd-noen-4-inimeg");
+    assert.equal(resolved.effort, "xhigh");
     assert.equal(resolved.matchedProject, null);
     assert.equal(resolved.revision, "abc1234");
-    assert.equal(resolved.versions.claudeCode, repoConfig.versions.claudeCode);
+    assert.deepEqual(resolved.versions, { claudeCode: repoConfig.versions.claudeCode });
+    assert.equal("provider" in resolved, false);
+    assert.equal("providerModel" in resolved, false);
+    assert.equal("thinking" in resolved, false);
+    assert.equal("mode" in resolved, false);
   });
 
   it("falls back to default for an unknown repo", () => {
@@ -384,9 +365,8 @@ describe("config resolution", () => {
       "mateo",
     );
     assert.equal(resolved.matchedProject, "x2x3studio/mateo");
-    assert.equal(resolved.providerModel, "claude/claude-sonnet-5-5");
+    assert.equal(resolved.model, "claude-sonnet-5-5");
     assert.equal(resolved.effort, "high");
-    assert.equal(resolved.thinking, "adaptive");
     assert.equal(resolved.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS, "64000");
     assert.equal(resolved.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, "900k");
     assert.equal("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" in resolved.env, false);
@@ -486,10 +466,8 @@ describe("worker HTTP handler", () => {
   it("serves RESTful /v1/default, /v1/versions, /v1/config, and populated repo/task routes including aliases", async () => {
     const def = await getJson("/v1/default");
     assert.equal(def.response.status, 200);
-    assert.equal(
-      def.body.providerModel,
-      "claude/claude-fable-5-dd-noen-4-inimeg",
-    );
+    assert.equal(def.body.model, "claude-fable-5-dd-noen-4-inimeg");
+    assert.equal(def.body.effort, "xhigh");
     assert.equal(def.body.matchedProject, null);
 
     const defSlash = await getJson("/v1/default/");
@@ -498,8 +476,10 @@ describe("worker HTTP handler", () => {
 
     const ver = await getJson("/v1/versions");
     assert.equal(ver.response.status, 200);
-    assert.equal(ver.body.revision, "deadbee");
-    assert.equal(ver.body.claudeCode, repoConfig.versions.claudeCode);
+    assert.deepEqual(ver.body, {
+      revision: "deadbee",
+      claudeCode: repoConfig.versions.claudeCode,
+    });
 
     const raw = await getJson("/v1/config");
     assert.equal(raw.response.status, 200);

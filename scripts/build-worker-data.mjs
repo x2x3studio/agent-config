@@ -14,7 +14,7 @@ function resolveRevision() {
     return explicit;
   }
   const cfSha = process.env.WORKERS_CI_COMMIT_SHA?.trim();
-  if (cfSha) {
+  if (cfSha && /^[0-9a-f]{7,40}$/i.test(cfSha)) {
     return cfSha.slice(0, 7);
   }
   try {

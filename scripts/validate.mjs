@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,40 +26,58 @@ export const ALLOWED_MODE = new Set([
   "bypassPermissions",
 ]);
 
-export const FORBIDDEN_ENV_KEYS = new Set([
-  "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE",
+// Explicit closed allowlist of safe non-executing, non-provider Claude Code env vars.
+export const ALLOWED_ENV_KEYS = new Set([
+  "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+  "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY",
+  "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL",
+  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+  "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
+  "CLAUDE_CODE_PROMPT_CACHE_TTL",
+  "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL",
+  "CLAUDE_CODE_SUBAGENT_MODEL",
+  "CLAUDE_CODE_SUBAGENT_EFFORT",
+  "CLAUDE_CODE_EFFORT_LEVEL",
+  "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY",
+  "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+  "CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING",
+  "CLAUDE_CODE_DISABLE_THINKING",
+  "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
+  "DISABLE_TELEMETRY",
+  "DISABLE_ERROR_REPORTING",
+  "DISABLE_NON_ESSENTIAL_MODEL_CALLS",
+  "DISABLE_AUTOUPDATER",
+  "MAX_THINKING_TOKENS",
+  "USE_BUILTIN_RIPGREP",
 ]);
 
-export const FORBIDDEN_CLAUDE_SETTINGS_KEYS = new Set([
-  "env",
-  "permissions",
-  "hooks",
-  "apiKeyHelper",
-  "awsAuthRefresh",
-  "awsCredentialExport",
-  "otelHeadersHelper",
-  "statusLine",
-  "fileSuggestion",
-  "sandbox",
-  "mcpServers",
-  "enabledMcpjsonServers",
-  "disabledMcpjsonServers",
-  "allowedMcpServers",
-  "deniedMcpServers",
-  "enableAllProjectMcpServers",
-  "enabledPlugins",
-  "extraKnownMarketplaces",
+// Explicit closed allowlist of safe non-executing Claude Code --settings keys.
+export const ALLOWED_CLAUDE_SETTINGS_KEYS = new Set([
+  "promptCacheTtl",
+  "includeCoAuthoredBy",
+  "attribution",
+  "skipDangerousModePermissionPrompt",
+  "alwaysThinkingEnabled",
+  "cleanupPeriodDays",
+  "language",
+  "respectGitignore",
+  "outputStyle",
+  "showTurnDuration",
+  "spinnerTipsEnabled",
+  "terminalProgressBarEnabled",
+  "fastMode",
+  "advisorModel",
+  "autoCompactWindow",
+  "ultracode",
+  "promptSuggestionEnabled",
+  "prefersReducedMotion",
 ]);
 
 const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
-export const ALLOWED_ENV_KEY_RE =
-  /^(?:CLAUDE_CODE_[A-Z0-9_]+|_CLAUDE_CODE_[A-Z0-9_]+|CLAUDE_AUTOCOMPACT_[A-Z0-9_]+|DISABLE_TELEMETRY|DISABLE_ERROR_REPORTING|DISABLE_NON_ESSENTIAL_MODEL_CALLS|DISABLE_AUTOUPDATER|MAX_THINKING_TOKENS|USE_BUILTIN_RIPGREP)$/;
-
-export const DENIED_ENV_TOKEN_RE =
-  /(^|_)(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_KEY|PRIVATE_KEY|AUTH|OAUTH|COOKIE|BEARER|CONFIG_DIR|WORKING_DIR|SHELL|PROXY|TMPDIR|DANGEROUS|BYPASS)(_|$)/i;
-
-const CONTROL_CHAR_RE = /[\r\n\0]/;
+function hasControlChar(value) {
+  return value.includes("\r") || value.includes("\n") || value.includes("\0");
+}
 
 const SECRET_PATTERNS = [
   { name: "sk-", regex: /(^|[^A-Za-z0-9])sk-/ },
@@ -108,13 +126,7 @@ function validateEnvMap(env, path, allowNull, errors) {
     return;
   }
   for (const [key, value] of Object.entries(env)) {
-    if (DANGEROUS_OBJECT_KEYS.has(key)) {
-      errors.push(`${path}.${key} is forbidden`);
-      continue;
-    }
-    if (FORBIDDEN_ENV_KEYS.has(key)) {
-      errors.push(`${path}.${key} is forbidden`);
-    } else if (!ALLOWED_ENV_KEY_RE.test(key) || DENIED_ENV_TOKEN_RE.test(key)) {
+    if (DANGEROUS_OBJECT_KEYS.has(key) || !ALLOWED_ENV_KEYS.has(key)) {
       errors.push(`${path}.${key} is not an allowed non-secret Claude env key`);
     }
     if (value === null) {
@@ -127,7 +139,7 @@ function validateEnvMap(env, path, allowNull, errors) {
       errors.push(
         `${path}.${key} must be a string${allowNull ? " or null" : ""}`,
       );
-    } else if (CONTROL_CHAR_RE.test(value)) {
+    } else if (hasControlChar(value)) {
       errors.push(`${path}.${key} must not contain control characters`);
     }
   }
@@ -176,8 +188,12 @@ function validateClaudeSettings(settings, path, allowNull, errors) {
     return;
   }
   for (const [key, value] of Object.entries(settings)) {
-    if (!key || DANGEROUS_OBJECT_KEYS.has(key) || FORBIDDEN_CLAUDE_SETTINGS_KEYS.has(key)) {
-      errors.push(`${path}.${key} is forbidden in remote claudeSettings`);
+    if (
+      !key ||
+      DANGEROUS_OBJECT_KEYS.has(key) ||
+      !ALLOWED_CLAUDE_SETTINGS_KEYS.has(key)
+    ) {
+      errors.push(`${path}.${key} is not an allowed remote claudeSettings key`);
       continue;
     }
     validateClaudeSettingValue(value, `${path}.${key}`, allowNull, errors);
@@ -291,7 +307,6 @@ export function validateConfig(config) {
     errors.push("$schema must be a non-empty string");
   }
 
-  // Validate versions
   if (!isPlainObject(config.versions)) {
     errors.push("versions must be an object");
   } else {
@@ -337,7 +352,6 @@ export function validateConfig(config) {
     }
   }
 
-  // Validate default
   validateAgentLayer(
     config.default,
     "default",
@@ -345,7 +359,6 @@ export function validateConfig(config) {
     errors,
   );
 
-  // Validate projects
   if (!isPlainObject(config.projects)) {
     errors.push("projects must be an object");
   } else {
@@ -364,7 +377,6 @@ export function validateConfig(config) {
     }
   }
 
-  // Secret leak scan across entire serialized config
   const serialized = JSON.stringify(config);
   for (const hit of scanForSecrets(serialized)) {
     errors.push(`potential secret detected matching pattern: ${hit}`);
@@ -373,10 +385,19 @@ export function validateConfig(config) {
   return { ok: errors.length === 0, errors };
 }
 
+function canonicalPath(targetPath) {
+  const resolved = resolve(targetPath);
+  try {
+    return realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
 function isMainModule() {
   return (
-    process.argv[1] &&
-    resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+    Boolean(process.argv[1]) &&
+    canonicalPath(process.argv[1]) === canonicalPath(fileURLToPath(import.meta.url))
   );
 }
 

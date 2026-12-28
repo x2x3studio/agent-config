@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
+  ALLOWED_CLAUDE_SETTINGS_KEYS,
   ALLOWED_EFFORT,
+  ALLOWED_ENV_KEYS,
   ALLOWED_MODE,
   ALLOWED_THINKING,
-  FORBIDDEN_CLAUDE_SETTINGS_KEYS,
   validateConfig,
 } from "../scripts/validate.mjs";
 import { createHandler } from "../worker/index.js";
@@ -20,6 +25,9 @@ const repoConfig = JSON.parse(
 );
 const repoSchema = JSON.parse(
   readFileSync(new URL("../schema.json", import.meta.url), "utf8"),
+);
+const VALIDATE_SCRIPT = fileURLToPath(
+  new URL("../scripts/validate.mjs", import.meta.url),
 );
 
 function clone(obj) {
@@ -36,16 +44,11 @@ describe("config.json validation", () => {
     assert.deepEqual(repoSchema.$defs.thinking.enum, [...ALLOWED_THINKING]);
     assert.deepEqual(repoSchema.$defs.effort.enum, [...ALLOWED_EFFORT]);
     assert.deepEqual(repoSchema.$defs.mode.enum, [...ALLOWED_MODE]);
-
-    const schemaForbiddenSettings = new Set(
-      repoSchema.$defs.allowedClaudeSettingKey.not.enum,
+    assert.deepEqual(repoSchema.$defs.allowedEnvKey.enum, [...ALLOWED_ENV_KEYS]);
+    assert.deepEqual(
+      repoSchema.$defs.allowedClaudeSettingKey.enum,
+      [...ALLOWED_CLAUDE_SETTINGS_KEYS],
     );
-    for (const key of FORBIDDEN_CLAUDE_SETTINGS_KEYS) {
-      assert.ok(
-        schemaForbiddenSettings.has(key),
-        `schema.json missing forbidden claudeSettings key: ${key}`,
-      );
-    }
   });
 
   it("accepts all Claude Code CLI thinking, effort, and mode values", () => {
@@ -112,9 +115,17 @@ describe("config.json validation", () => {
     assert.ok(result.errors.some((e) => e.includes("owner/repo")));
   });
 
-  it("enforces strict env allowlist, denylist, control chars, and default non-nullability", () => {
+  it("enforces closed env allowlist, control chars, and default non-nullability", () => {
     const disallowedKeys = [
       "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE",
+      "CLAUDE_CODE_USE_VERTEX",
+      "CLAUDE_CODE_USE_BEDROCK",
+      "CLAUDE_CODE_USE_FOUNDRY",
+      "CLAUDE_CODE_PROCESS_WRAPPER",
+      "CLAUDE_CODE_PLUGIN_DIRS",
+      "CLAUDE_CODE_PLUGIN_SEED_DIR",
+      "CLAUDE_CODE_CLIENT_KEY",
+      "CLAUDE_CODE_GIT_BASH_PATH",
       "CLAUDE_CODE_OAUTH_TOKEN",
       "CLAUDE_CODE_SHELL",
       "ANTHROPIC_BASE_URL",
@@ -149,7 +160,7 @@ describe("config.json validation", () => {
     assert.equal(validateConfig(badProjectForbidden).ok, false);
   });
 
-  it("allows nested claudeSettings while rejecting security-sensitive keys and non-finite numbers", () => {
+  it("enforces closed claudeSettings allowlist while allowing nested safe keys", () => {
     const validNested = clone(repoConfig);
     validNested.default.claudeSettings.attribution = {
       commit: "",
@@ -168,12 +179,25 @@ describe("config.json validation", () => {
       "permissions",
       "hooks",
       "apiKeyHelper",
+      "gcpAuthRefresh",
+      "awsAuthRefresh",
+      "awsCredentialExport",
+      "customHeadersHelper",
+      "processWrapper",
+      "sshHostCommands",
+      "autoMode",
+      "forceLoginGatewayUrl",
       "sandbox",
       "mcpServers",
+      "managedMcpServers",
       "enabledPlugins",
+      "appendPlugins",
+      "prependPlugins",
+      "pluginConfigs",
+      "defaultShell",
     ]) {
       const bad = clone(repoConfig);
-      bad.default.claudeSettings[forbidden] = {};
+      bad.default.claudeSettings[forbidden] = "evil";
       const res = validateConfig(bad);
       assert.equal(res.ok, false, `Expected claudeSettings.${forbidden} to be rejected`);
     }
@@ -196,7 +220,10 @@ describe("config.json validation", () => {
       assert.equal(validateConfig(bad).ok, false);
     }
     const protoCfg = JSON.parse(
-      JSON.stringify(repoConfig).replace(
+      JSON.stringify({
+        ...clone(repoConfig),
+        projects: {},
+      }).replace(
         '"projects":{}',
         '"projects":{"x2x3studio/mateo":{"tasks":{"__proto__":{"effort":"high"}}}}',
       ),
@@ -245,6 +272,20 @@ describe("config.json validation", () => {
     };
     const benignRes = validateConfig(benign);
     assert.equal(benignRes.ok, true, benignRes.errors.join("; "));
+  });
+
+  it("executes CLI validation when invoked through a symlinked path", () => {
+    const dir = mkdtempSync(join(tmpdir(), "validate-symlink-"));
+    try {
+      const linkPath = join(dir, "validate-link.mjs");
+      symlinkSync(VALIDATE_SCRIPT, linkPath);
+      const out = execFileSync(process.execPath, [linkPath], {
+        encoding: "utf8",
+      });
+      assert.match(out, /Config valid:/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -296,6 +337,15 @@ describe("config resolution", () => {
   it("validates sampleConfig cleanly", () => {
     const res = validateConfig(sampleConfig);
     assert.equal(res.ok, true, res.errors.join("; "));
+  });
+
+  it("resolves x2x3studio/hourglass override without promptCacheTtl or skipDangerousModePermissionPrompt", () => {
+    const resolved = resolveProject(repoConfig, "abc1234", "x2x3studio", "hourglass");
+    assert.equal(resolved.matchedProject, "x2x3studio/hourglass");
+    assert.equal(resolved.model, repoConfig.default.model);
+    assert.equal(resolved.effort, "xhigh");
+    assert.deepEqual(resolved.claudeSettings, { includeCoAuthoredBy: false });
+    assert.deepEqual(resolved.env, repoConfig.default.env);
   });
 
   it("resolves default config with providerModel and matchedProject null", () => {

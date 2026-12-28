@@ -1,0 +1,30 @@
+{
+  "$schema": "./schema.json",
+  "versions": {
+    "claudeCode": "2.1.358",
+    "claudeAgentSdk": "0.3.358",
+    "claudeCodeAction": {
+      "tag": "v1",
+      "sha": "bbf0250c9672175517039bce8e01e0ec1dfc7b23"
+    }
+  },
+  "default": {
+    "provider": "claude",
+    "model": "claude-fable-5-dd-noen-4-inimeg",
+    "thinking": "adaptive",
+    "effort": "xhigh",
+    "mode": "bypassPermissions",
+    "env": {
+      "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "900k",
+      "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": "1",
+      "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL": "1",
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+    },
+    "claudeSettings": {
+      "promptCacheTtl": "1h",
+      "includeCoAuthoredBy": false,
+      "skipDangerousModePermissionPrompt": true
+    }
+  },
+  "projects": {}
+}

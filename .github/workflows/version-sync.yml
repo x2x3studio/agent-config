@@ -1,0 +1,61 @@
+name: Sync Upstream Versions
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: agent-config-version-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Check latest npm and GitHub versions
+        id: sync
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run sync:versions
+
+      - name: Validate and test updated config.json
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          npm run validate
+          npm test
+
+      - name: Commit and push updated config.json
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          CLAUDE_CODE: ${{ steps.sync.outputs.claude_code }}
+          CLAUDE_AGENT_SDK: ${{ steps.sync.outputs.claude_agent_sdk }}
+          ACTION_TAG: ${{ steps.sync.outputs.claude_code_action_tag }}
+          ACTION_SHA: ${{ steps.sync.outputs.claude_code_action_sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add config.json
+          SHORT_SHA="${ACTION_SHA:0:7}"
+          git commit -m "chore(versions): sync claude-code ${CLAUDE_CODE}, sdk ${CLAUDE_AGENT_SDK}, action ${ACTION_TAG}@${SHORT_SHA}"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            git fetch origin main
+            git rebase origin/main
+          done
+          echo "Failed to push synced config.json after 3 attempts" >&2
+          exit 1

@@ -1,0 +1,137 @@
+name: Setup Claude Code CLI from agent-config
+description: Fetch, sanitize, and apply centralized Claude Code CLI configuration from agent-config.x2x3.com, and optionally install the pinned ephemeral Claude Code CLI.
+
+inputs:
+  config-url:
+    description: Optional full agent-config URL override (defaults to https://agent-config.x2x3.com/v1/<repo>[/<task>])
+    required: false
+    default: ""
+  repo:
+    description: Optional owner/repo override (defaults to github.repository)
+    required: false
+    default: ""
+  task:
+    description: Optional task override segment for /v1/:owner/:repo/:task
+    required: false
+    default: ""
+  install:
+    description: Whether to install @anthropic-ai/claude-code@<version> into an ephemeral directory
+    required: false
+    default: "true"
+  install-dir:
+    description: Optional directory root for ephemeral Claude CLI installations
+    required: false
+    default: ""
+  export-env:
+    description: Whether to export sanitized env entries into GITHUB_ENV
+    required: false
+    default: "true"
+  timeout-ms:
+    description: Remote config fetch timeout in milliseconds
+    required: false
+    default: "5000"
+  fallback-model:
+    description: Optional fallback model ID if remote config is unreachable
+    required: false
+    default: ""
+  fallback-effort:
+    description: Optional fallback effort level if remote config is unreachable
+    required: false
+    default: ""
+  fallback-thinking:
+    description: Optional fallback thinking mode if remote config is unreachable
+    required: false
+    default: ""
+  fallback-cli-version:
+    description: Optional fallback Claude Code CLI semver if remote config is unreachable
+    required: false
+    default: ""
+  fail-on-install-error:
+    description: Fail the step if ephemeral Claude CLI installation fails instead of falling back with a warning
+    required: false
+    default: "false"
+  js-runtime:
+    description: Optional path to a node or bun binary (auto-detects node, then bun)
+    required: false
+    default: ""
+
+outputs:
+  source:
+    description: Config resolution source (remote or fallback)
+    value: ${{ steps.resolve.outputs.source }}
+  revision:
+    description: Resolved agent-config revision
+    value: ${{ steps.resolve.outputs.revision }}
+  model:
+    description: Validated Claude model ID
+    value: ${{ steps.resolve.outputs.model }}
+  effort:
+    description: Validated Claude CLI effort level
+    value: ${{ steps.resolve.outputs.effort }}
+  thinking:
+    description: Validated Claude CLI thinking mode
+    value: ${{ steps.resolve.outputs.thinking }}
+  cli_version:
+    description: Validated @anthropic-ai/claude-code version
+    value: ${{ steps.resolve.outputs.cli_version }}
+  claude_bin:
+    description: Path to the installed Claude CLI executable (empty if skipped or install fell back)
+    value: ${{ steps.install.outputs.claude_bin || '' }}
+  settings_file:
+    description: Path to sanitized claudeSettings JSON file (without env) for claude --settings
+    value: ${{ steps.resolve.outputs.settings_file }}
+  settings_json:
+    description: Compact JSON string of sanitized claudeSettings (without env)
+    value: ${{ steps.resolve.outputs.settings_json }}
+  action_settings_json:
+    description: Compact JSON string merging sanitized claudeSettings and env for claude-code-action
+    value: ${{ steps.resolve.outputs.action_settings_json }}
+  env_json:
+    description: Compact JSON string of sanitized env variables
+    value: ${{ steps.resolve.outputs.env_json }}
+  env_file:
+    description: Path to sanitized env JSON file
+    value: ${{ steps.resolve.outputs.env_file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve and sanitize Claude agent-config
+      id: resolve
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        SETUP_CLAUDE_CONFIG_URL: ${{ inputs.config-url }}
+        SETUP_CLAUDE_REPO: ${{ inputs.repo || github.repository }}
+        SETUP_CLAUDE_TASK: ${{ inputs.task }}
+        SETUP_CLAUDE_EXPORT_ENV: ${{ inputs.export-env }}
+        SETUP_CLAUDE_TIMEOUT_MS: ${{ inputs.timeout-ms }}
+        SETUP_CLAUDE_FALLBACK_MODEL: ${{ inputs.fallback-model }}
+        SETUP_CLAUDE_FALLBACK_EFFORT: ${{ inputs.fallback-effort }}
+        SETUP_CLAUDE_FALLBACK_THINKING: ${{ inputs.fallback-thinking }}
+        SETUP_CLAUDE_FALLBACK_CLI_VERSION: ${{ inputs.fallback-cli-version }}
+        SETUP_CLAUDE_JS_RUNTIME: ${{ inputs.js-runtime }}
+      run: |
+        set -euo pipefail
+        if [ -n "${SETUP_CLAUDE_JS_RUNTIME}" ] && [ -x "${SETUP_CLAUDE_JS_RUNTIME}" ]; then
+          RUNTIME="${SETUP_CLAUDE_JS_RUNTIME}"
+        elif command -v node >/dev/null 2>&1; then
+          RUNTIME="$(command -v node)"
+        elif command -v bun >/dev/null 2>&1; then
+          RUNTIME="$(command -v bun)"
+        else
+          echo "::error::Neither node nor bun is available to resolve agent-config" >&2
+          exit 1
+        fi
+        "$RUNTIME" "${ACTION_PATH}/resolve.mjs"
+
+    - name: Install ephemeral Claude Code CLI
+      id: install
+      if: inputs.install == 'true'
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        SETUP_CLAUDE_CLI_VERSION: ${{ steps.resolve.outputs.cli_version }}
+        SETUP_CLAUDE_INSTALL_DIR: ${{ inputs.install-dir }}
+        SETUP_CLAUDE_FAIL_ON_INSTALL_ERROR: ${{ inputs.fail-on-install-error }}
+      run: bash "${ACTION_PATH}/install-claude.sh"

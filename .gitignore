@@ -1,0 +1,11 @@
+node_modules/
+.wrangler/
+worker/generated-config.js
+
+.cloudflare/
+
+worker/.cloudflare/
+
+worker/.wrangler/
+
+worker/node_modules

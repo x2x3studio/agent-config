@@ -1,0 +1,307 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-config.x2x3.com/schema.json",
+  "title": "x2x3studio Agent Configuration",
+  "type": "object",
+  "required": ["versions", "default", "projects"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1
+    },
+    "versions": {
+      "type": "object",
+      "required": ["claudeCode", "claudeAgentSdk", "claudeCodeAction"],
+      "additionalProperties": false,
+      "properties": {
+        "claudeCode": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
+        },
+        "claudeAgentSdk": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
+        },
+        "claudeCodeAction": {
+          "type": "object",
+          "required": ["tag", "sha"],
+          "additionalProperties": false,
+          "properties": {
+            "tag": {
+              "type": "string",
+              "pattern": "^v[0-9]+(\\.[0-9]+\\.[0-9]+)?(-[0-9A-Za-z.-]+)?$"
+            },
+            "sha": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            }
+          }
+        }
+      }
+    },
+    "default": {
+      "$ref": "#/$defs/agentConfig"
+    },
+    "projects": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$": {
+          "$ref": "#/$defs/projectOverride"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "provider": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "model": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:/-]+$"
+    },
+    "thinking": {
+      "type": "string",
+      "enum": ["adaptive", "enabled", "disabled"]
+    },
+    "effort": {
+      "type": "string",
+      "enum": ["low", "medium", "high", "xhigh", "max", "ultracode"]
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["default", "acceptEdits", "auto", "plan", "dontAsk", "bypassPermissions"]
+    },
+    "allowedEnvKey": {
+      "type": "string",
+      "pattern": "^(?:CLAUDE_CODE_[A-Z0-9_]+|_CLAUDE_CODE_[A-Z0-9_]+|CLAUDE_AUTOCOMPACT_[A-Z0-9_]+|DISABLE_TELEMETRY|DISABLE_ERROR_REPORTING|DISABLE_NON_ESSENTIAL_MODEL_CALLS|DISABLE_AUTOUPDATER|MAX_THINKING_TOKENS|USE_BUILTIN_RIPGREP)$",
+      "allOf": [
+        {
+          "not": {
+            "enum": [
+              "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE",
+              "__proto__",
+              "constructor",
+              "prototype"
+            ]
+          }
+        },
+        {
+          "not": {
+            "pattern": "(^|_)(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_KEY|PRIVATE_KEY|AUTH|OAUTH|COOKIE|BEARER|CONFIG_DIR|WORKING_DIR|SHELL|PROXY|TMPDIR|DANGEROUS|BYPASS)(_|$)"
+          }
+        }
+      ]
+    },
+    "envValue": {
+      "type": "string",
+      "pattern": "^[^\\r\\n\\u0000]*$"
+    },
+    "defaultEnvMap": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/allowedEnvKey"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/envValue"
+      }
+    },
+    "overrideEnvMap": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/allowedEnvKey"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          { "$ref": "#/$defs/envValue" },
+          { "type": "null" }
+        ]
+      }
+    },
+    "safeObjectKey": {
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "enum": ["__proto__", "constructor", "prototype"]
+      }
+    },
+    "allowedClaudeSettingKey": {
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "enum": [
+          "env",
+          "permissions",
+          "hooks",
+          "apiKeyHelper",
+          "awsAuthRefresh",
+          "awsCredentialExport",
+          "otelHeadersHelper",
+          "statusLine",
+          "fileSuggestion",
+          "sandbox",
+          "mcpServers",
+          "enabledMcpjsonServers",
+          "disabledMcpjsonServers",
+          "allowedMcpServers",
+          "deniedMcpServers",
+          "enableAllProjectMcpServers",
+          "enabledPlugins",
+          "extraKnownMarketplaces",
+          "__proto__",
+          "constructor",
+          "prototype"
+        ]
+      }
+    },
+    "defaultClaudeSettingValue": {
+      "anyOf": [
+        { "type": "string" },
+        { "type": "number" },
+        { "type": "boolean" },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/defaultClaudeSettingValue" }
+        },
+        {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/safeObjectKey" },
+          "additionalProperties": { "$ref": "#/$defs/defaultClaudeSettingValue" }
+        }
+      ]
+    },
+    "overrideClaudeSettingValue": {
+      "anyOf": [
+        { "type": "string" },
+        { "type": "number" },
+        { "type": "boolean" },
+        { "type": "null" },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/defaultClaudeSettingValue" }
+        },
+        {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/safeObjectKey" },
+          "additionalProperties": { "$ref": "#/$defs/overrideClaudeSettingValue" }
+        }
+      ]
+    },
+    "defaultClaudeSettings": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/allowedClaudeSettingKey"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/defaultClaudeSettingValue"
+      }
+    },
+    "overrideClaudeSettings": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/allowedClaudeSettingKey"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/overrideClaudeSettingValue"
+      }
+    },
+    "agentConfig": {
+      "type": "object",
+      "required": ["provider", "model", "thinking", "effort", "mode", "env", "claudeSettings"],
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/provider"
+        },
+        "model": {
+          "$ref": "#/$defs/model"
+        },
+        "thinking": {
+          "$ref": "#/$defs/thinking"
+        },
+        "effort": {
+          "$ref": "#/$defs/effort"
+        },
+        "mode": {
+          "$ref": "#/$defs/mode"
+        },
+        "env": {
+          "$ref": "#/$defs/defaultEnvMap"
+        },
+        "claudeSettings": {
+          "$ref": "#/$defs/defaultClaudeSettings"
+        }
+      }
+    },
+    "agentOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/provider"
+        },
+        "model": {
+          "$ref": "#/$defs/model"
+        },
+        "thinking": {
+          "$ref": "#/$defs/thinking"
+        },
+        "effort": {
+          "$ref": "#/$defs/effort"
+        },
+        "mode": {
+          "$ref": "#/$defs/mode"
+        },
+        "env": {
+          "$ref": "#/$defs/overrideEnvMap"
+        },
+        "claudeSettings": {
+          "$ref": "#/$defs/overrideClaudeSettings"
+        }
+      }
+    },
+    "projectOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/provider"
+        },
+        "model": {
+          "$ref": "#/$defs/model"
+        },
+        "thinking": {
+          "$ref": "#/$defs/thinking"
+        },
+        "effort": {
+          "$ref": "#/$defs/effort"
+        },
+        "mode": {
+          "$ref": "#/$defs/mode"
+        },
+        "env": {
+          "$ref": "#/$defs/overrideEnvMap"
+        },
+        "claudeSettings": {
+          "$ref": "#/$defs/overrideClaudeSettings"
+        },
+        "tasks": {
+          "type": "object",
+          "additionalProperties": false,
+          "propertyNames": {
+            "not": {
+              "enum": ["__proto__", "constructor", "prototype"]
+            }
+          },
+          "patternProperties": {
+            "^[A-Za-z0-9._-]+$": {
+              "$ref": "#/$defs/agentOverride"
+            }
+          }
+        }
+      }
+    }
+  }
+}

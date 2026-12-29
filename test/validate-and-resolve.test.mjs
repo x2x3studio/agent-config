@@ -319,7 +319,9 @@ describe("config resolution", () => {
     assert.equal(resolved.matchedProject, "x2x3studio/hourglass");
     assert.equal(resolved.model, repoConfig.default.model);
     assert.equal(resolved.effort, "xhigh");
-    assert.deepEqual(resolved.claudeSettings, { includeCoAuthoredBy: false });
+    assert.deepEqual(resolved.claudeSettings, {
+      attribution: { commit: "", pr: "" },
+    });
     assert.deepEqual(resolved.env, repoConfig.default.env);
     assert.equal("provider" in resolved, false);
     assert.equal("providerModel" in resolved, false);
@@ -371,7 +373,7 @@ describe("config resolution", () => {
     assert.equal(resolved.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, "900k");
     assert.equal("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" in resolved.env, false);
     assert.equal(resolved.claudeSettings.promptCacheTtl, "5m");
-    assert.equal(resolved.claudeSettings.includeCoAuthoredBy, false);
+    assert.equal(resolved.claudeSettings.skipDangerousModePermissionPrompt, true);
     assert.deepEqual(resolved.claudeSettings.attribution, {
       commit: "",
       pr: "default-pr",

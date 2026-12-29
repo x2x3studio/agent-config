@@ -14,7 +14,10 @@
     },
     "claudeSettings": {
       "promptCacheTtl": "1h",
-      "includeCoAuthoredBy": false,
+      "attribution": {
+        "commit": "",
+        "pr": ""
+      },
       "skipDangerousModePermissionPrompt": true
     }
   },
